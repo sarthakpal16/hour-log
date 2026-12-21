@@ -1,6 +1,6 @@
-import { store, events, account, sync } from './store.js';
-import { keyOf, splitShift, weekStartKey, periodRange, toCsv, money, timeOf } from './pay.js';
-import { loadPrefs, savePrefs, loadClock, saveClock } from './prefs.js';
+import { store, events, account, sync } from './store.js?v=5';
+import { keyOf, splitShift, weekStartKey, periodRange, toCsv, money, timeOf } from './pay.js?v=5';
+import { loadPrefs, savePrefs, loadClock, saveClock } from './prefs.js?v=5';
 
 const WEEKS = 53;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

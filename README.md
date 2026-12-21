@@ -26,6 +26,13 @@ python3 -m http.server 4317
 
 Then open http://localhost:4317. Run the tests with `npm test` (Node 22+, no install needed).
 
+## Releasing a change
+
+GitHub Pages lets browsers reuse files for 10 minutes, which can pair a new `index.html` with an old
+`app.js`. So every script and stylesheet link carries `?v=N`. When you change any of them, raise `N`
+everywhere it appears (`index.html`, the imports in `app.js` and `store.js`, `SHELL` in `sw.js`) and
+bump `CACHE` in `sw.js`.
+
 ## Files
 
 | File | What it does |

@@ -5,7 +5,7 @@
 //
 // Entry shape: { id, date: 'YYYY-MM-DD', hours, note, createdAt }
 
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5';
 
 const ENTRIES_KEY = 'hourlog.entries.v1';
 const OUTBOX_KEY = 'hourlog.outbox.v1';
