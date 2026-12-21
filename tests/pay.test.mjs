@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitShift, weekStartKey, periodRange, toCsv, money, keyOf } from '../pay.js';
+import { splitShift, weekStartKey, periodRange, toCsv, money, keyOf, onlyNew } from '../pay.js';
 
 const at = (y, m, d, h = 0, min = 0, s = 0) => new Date(y, m - 1, d, h, min, s).getTime();
 const t = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -89,4 +89,17 @@ test('money formats with the currency', () => {
 
 test('keyOf uses the local date', () => {
   assert.equal(keyOf(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+});
+
+test('onlyNew skips entries already logged by id or by same date and hours', () => {
+  const existing = [
+    { id: 'a', date: '2026-12-13', hours: 9, note: '', createdAt: 1 },
+    { id: 'b', date: '2026-12-17', hours: 4, note: '', createdAt: 2 },
+  ];
+  const incoming = [
+    { id: 'sheet-2026-12-13', date: '2026-12-13', hours: 9, note: '5-2', createdAt: 3 }, // same day and hours
+    { id: 'b', date: '2026-12-01', hours: 1, note: '', createdAt: 4 }, // same id
+    { id: 'sheet-2026-12-17', date: '2026-12-17', hours: 10, note: '2-12', createdAt: 5 }, // different hours
+  ];
+  assert.deepEqual(onlyNew(existing, incoming).map((e) => e.id), ['sheet-2026-12-17']);
 });

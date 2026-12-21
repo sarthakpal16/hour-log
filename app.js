@@ -1,6 +1,6 @@
-import { store, events, account, sync } from './store.js?v=5';
-import { keyOf, splitShift, weekStartKey, periodRange, toCsv, money, timeOf } from './pay.js?v=5';
-import { loadPrefs, savePrefs, loadClock, saveClock } from './prefs.js?v=5';
+import { store, events, account, sync } from './store.js?v=6';
+import { keyOf, splitShift, weekStartKey, periodRange, toCsv, money, timeOf, onlyNew } from './pay.js?v=6';
+import { loadPrefs, savePrefs, loadClock, saveClock } from './prefs.js?v=6';
 
 const WEEKS = 53;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -405,9 +405,14 @@ async function importJson(file) {
     const list = (Array.isArray(data) ? data : data.entries || [])
       .filter(isValidEntry)
       .map((e) => ({ id: e.id, date: e.date, hours: e.hours, note: String(e.note || ''), createdAt: Number(e.createdAt) || 0 }));
-    entries = await store.merge(list);
+    const fresh = onlyNew(entries, list);
+    const skipped = list.length - fresh.length;
+    if (fresh.length) entries = await store.merge(fresh);
     render();
-    toast(`Imported ${list.length} ${list.length === 1 ? 'entry' : 'entries'}`);
+    const n = (k) => `${k} ${k === 1 ? 'entry' : 'entries'}`;
+    toast(fresh.length
+      ? `Imported ${n(fresh.length)}${skipped ? `, skipped ${skipped} already logged` : ''}`
+      : `Nothing new: all ${n(skipped)} are already logged`);
   } catch {
     toast("Couldn't read that file");
   }

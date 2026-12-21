@@ -69,3 +69,10 @@ export function money(amount, currency) {
     return `${round2(amount).toFixed(2)} ${currency}`;
   }
 }
+
+// Entries from an import that aren't already logged: a known id, or the same day with the same hours.
+export function onlyNew(existing, incoming) {
+  const ids = new Set(existing.map((e) => e.id));
+  const dayHours = new Set(existing.map((e) => `${e.date}|${round2(e.hours)}`));
+  return incoming.filter((e) => !ids.has(e.id) && !dayHours.has(`${e.date}|${round2(e.hours)}`));
+}
