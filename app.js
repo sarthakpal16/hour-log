@@ -1,11 +1,13 @@
 import { store, events, account, sync } from './store.js';
+import { keyOf, splitShift, weekStartKey, periodRange, toCsv, money, timeOf } from './pay.js';
+import { loadPrefs, savePrefs, loadClock, saveClock } from './prefs.js';
 
 const WEEKS = 53;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const LONG_SHIFT_MS = 16 * 3.6e6;
 
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, '0');
-const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseKey = (k) => {
   const [y, m, d] = k.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -27,10 +29,18 @@ const el = (tag, className, text) => {
   if (text != null) node.textContent = text;
   return node;
 };
+// Local value for <input type="datetime-local">.
+const localDateTime = (ms) => {
+  const d = new Date(ms);
+  return `${keyOf(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 let entries = [];
 let todayKey = keyOf(startOfToday());
 let selected = todayKey;
+let prefs = loadPrefs();
+let clock = loadClock();
+const pay = (h) => (prefs.rate > 0 ? money(h * prefs.rate, prefs.currency) : '');
 
 function totalsByDay() {
   const totals = new Map();
@@ -58,17 +68,155 @@ function currentStreak(totals) {
 function render() {
   const totals = totalsByDay();
   renderStats(totals);
+  renderClock();
   renderHeatmap(totals);
   renderDay(totals);
 }
 
 function renderStats(totals) {
   const now = startOfToday();
-  $('stat-today').textContent = fmt(totals.get(todayKey) || 0);
-  $('stat-week').textContent = fmt(sumBetween(keyOf(addDays(now, -now.getDay())), todayKey));
-  $('stat-month').textContent = fmt(sumBetween(keyOf(new Date(now.getFullYear(), now.getMonth(), 1)), todayKey));
+  const week = sumBetween(weekStartKey(now, prefs.weekStart), todayKey);
+  const month = sumBetween(keyOf(new Date(now.getFullYear(), now.getMonth(), 1)), todayKey);
+  $('today-date').textContent = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('stat-week').textContent = fmt(week);
+  $('stat-month').textContent = fmt(month);
+  $('pay-week').textContent = pay(week);
+  $('pay-month').textContent = pay(month);
   $('stat-streak').textContent = String(currentStreak(totals));
 }
+
+// ---- Clock in / out ----
+
+// Digits get fixed-width slots so the running timer doesn't jiggle.
+function setFace(text) {
+  $('clock-face').innerHTML = [...text]
+    .map((c) => (/\d/.test(c) ? `<span class="d">${c}</span>` : c === ':' ? '<span class="c">:</span>' : `<span class="u">${c}</span>`))
+    .join('');
+  $('clock-face').toggleAttribute('data-long', text.length > 7);
+}
+
+// "3h 30m", "45m", "6h".
+function hm(hours) {
+  const mins = Math.round(hours * 60);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`;
+}
+
+let ticker = null;
+function tick() {
+  if (!clock) return;
+  const ms = Math.max(0, Date.now() - clock.start);
+  const s = Math.floor(ms / 1000);
+  setFace(`${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`);
+  const earned = pay(ms / 3.6e6);
+  $('clock-sub').textContent = `Since ${timeOf(clock.start)}${earned ? `, ${earned} so far` : ''}`;
+}
+
+function renderClock() {
+  const running = Boolean(clock);
+  $('band').dataset.state = running ? 'running' : 'idle';
+  $('idle-actions').hidden = running;
+  $('run-actions').hidden = !running || !$('long-shift').hidden;
+  if (!running) $('long-shift').hidden = true;
+  clearInterval(ticker);
+  ticker = null;
+  if (running) {
+    $('clock-label').textContent = 'On the clock';
+    const d = new Date(clock.start);
+    if (document.activeElement !== $('shift-start')) $('shift-start').value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    tick();
+    ticker = setInterval(tick, 1000);
+  } else {
+    const today = totalsByDay().get(todayKey) || 0;
+    $('clock-label').textContent = 'Today';
+    setFace(today ? hm(today) : '0h');
+    $('clock-sub').textContent = today && prefs.rate > 0 ? `${pay(today)} earned` : today ? 'logged so far' : 'Nothing logged yet';
+  }
+  // Tint the browser chrome to match the band.
+  $('theme-color').content = getComputedStyle(document.documentElement).getPropertyValue(running ? '--red' : '--blue').trim();
+}
+
+function setClock(next) {
+  clock = next;
+  saveClock(next);
+  renderClock();
+}
+
+$('clock-in').addEventListener('click', () => {
+  setClock({ start: Date.now() });
+  toast('Clocked in');
+});
+
+$('shift-start').addEventListener('change', (ev) => {
+  const [h, m] = ev.target.value.split(':').map(Number);
+  if (!clock || Number.isNaN(h)) return;
+  const d = new Date(clock.start);
+  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
+  if (next > Date.now()) {
+    toast('Start time can’t be in the future');
+    renderClock();
+    return;
+  }
+  setClock({ start: next });
+});
+
+$('clock-out').addEventListener('click', () => {
+  if (!clock) return;
+  const end = Date.now();
+  if (end - clock.start <= LONG_SHIFT_MS) return finishShift(end);
+  // Probably forgot to clock out: ask when the shift really ended.
+  $('long-text').textContent = `You’ve been clocked in for ${hm((end - clock.start) / 3.6e6)}. When did you stop?`;
+  $('shift-end').min = localDateTime(clock.start);
+  $('shift-end').max = localDateTime(end);
+  $('shift-end').value = localDateTime(Math.min(end, clock.start + 8 * 3.6e6));
+  $('save-anyway').textContent = `Save ${hm((end - clock.start) / 3.6e6)} anyway`;
+  $('long-shift').hidden = false;
+  $('run-actions').hidden = true;
+});
+
+$('save-end').addEventListener('click', () => {
+  if (!clock) return;
+  // The picker only has minutes; carry the start's seconds over so 8:00 after the start is exactly 8h.
+  const picked = new Date($('shift-end').value).getTime();
+  const end = Math.min(picked + (clock.start % 60_000), Date.now());
+  if (!(picked > clock.start - 60_000) || !(end > clock.start) || picked > Date.now()) {
+    return toast('Pick a time after the shift started and not in the future');
+  }
+  finishShift(end);
+});
+$('save-anyway').addEventListener('click', () => finishShift(Date.now()));
+
+$('clock-cancel').addEventListener('click', () => {
+  if (!clock) return;
+  const was = clock;
+  setClock(null);
+  toast('Shift discarded', { label: 'Undo', run: () => setClock(was) });
+});
+
+async function finishShift(end) {
+  if (!clock) return; // a double tap already saved it
+  const was = clock;
+  const pieces = splitShift(was.start, end);
+  $('long-shift').hidden = true;
+  setClock(null);
+  if (!pieces.length) return toast('Shift was under a minute, so nothing was saved');
+  const now = Date.now();
+  const added = pieces.map((p, i) => ({ id: newId(), ...p, createdAt: now + i }));
+  for (const e of added) entries = await store.add(e);
+  render();
+  const total = added.reduce((s, e) => s + e.hours, 0);
+  toast(`Saved ${hm(total)}${prefs.rate > 0 ? `, ${pay(total)}` : ''}`, {
+    label: 'Undo',
+    run: async () => {
+      for (const e of added) entries = await store.remove(e.id);
+      setClock(was);
+      render();
+    },
+  });
+}
+
+// ---- Calendar and day ----
 
 function renderHeatmap(totals) {
   const now = startOfToday();
@@ -107,24 +255,25 @@ function renderHeatmap(totals) {
       <div class="hm-days" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
       <div class="hm-grid">${cells}</div>
     </div>`;
-  $('year-total').textContent = `${fmt(total)} in the last year`;
+  $('year-total').textContent = `${fmt(total)}${prefs.rate > 0 ? `, ${pay(total)}` : ''}`;
 }
 
 function renderDay(totals) {
   const d = parseKey(selected);
   const isToday = selected === todayKey;
   const sameYear = d.getFullYear() === startOfToday().getFullYear();
+  const dayTotal = totals.get(selected) || 0;
   $('day-title').textContent = isToday
     ? 'Today'
     : d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
-  $('day-sub').textContent = `${fmt(totals.get(selected) || 0)} logged`;
+  $('day-sub').textContent = `${fmt(dayTotal)} logged${prefs.rate > 0 ? `, ${pay(dayTotal)}` : ''}`;
   $('go-today').hidden = isToday;
 
   const list = $('entries');
   list.replaceChildren();
   const dayEntries = entries.filter((e) => e.date === selected).sort((a, b) => a.createdAt - b.createdAt);
   if (!dayEntries.length) {
-    list.append(el('li', 'empty', isToday ? 'Nothing logged yet today.' : 'Nothing logged this day.'));
+    list.append(el('li', 'empty', isToday ? 'No shifts yet today. Clock in above, or add hours below.' : 'Nothing logged this day.'));
     return;
   }
   for (const e of dayEntries) {
@@ -133,7 +282,7 @@ function renderDay(totals) {
     del.dataset.id = e.id;
     del.setAttribute('aria-label', `Delete ${fmt(e.hours)} entry`);
     const li = el('li');
-    li.append(el('span', 'entry-hours', fmt(e.hours)), el('span', 'entry-note', e.note || ''), del);
+    li.append(el('span', 'entry-hours', fmt(e.hours)), el('span', 'entry-note', e.note || ''), el('span', 'entry-pay', pay(e.hours)), del);
     list.append(li);
   }
 }
@@ -187,14 +336,63 @@ function hideToast() {
   $('toast').hidden = true;
 }
 
-function exportJson() {
-  const data = { app: 'hour-log', version: 1, exportedAt: new Date().toISOString(), entries };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+// ---- Settings ----
+
+function renderPrefs() {
+  if (document.activeElement !== $('rate')) $('rate').value = prefs.rate || '';
+  $('currency').value = prefs.currency;
+  $('week-start').value = String(prefs.weekStart);
+  $('rate-pill').textContent = prefs.rate > 0 ? `${money(prefs.rate, prefs.currency)}/h` : '';
+  $('rate-pill').classList.toggle('on', prefs.rate > 0);
+}
+
+function updatePrefs() {
+  const rate = Number($('rate').value);
+  prefs = {
+    rate: rate > 0 ? round2(rate) : 0,
+    currency: $('currency').value,
+    weekStart: Number($('week-start').value),
+  };
+  savePrefs(prefs);
+  renderPrefs();
+  render();
+}
+$('rate').addEventListener('input', updatePrefs);
+$('currency').addEventListener('change', updatePrefs);
+$('week-start').addEventListener('change', updatePrefs);
+
+// ---- Export / import ----
+
+// On iPhone the share sheet can send the file to Mail, Messages or Files; elsewhere, download it.
+async function shareOrDownload(file) {
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: file.name });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(file);
   const a = el('a');
   a.href = url;
-  a.download = `hour-log-${todayKey}.json`;
+  a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportCsv() {
+  const period = $('csv-period').value;
+  const { from, to } = periodRange(period, startOfToday(), prefs.weekStart);
+  const rows = entries.filter((e) => e.date >= from && e.date <= to);
+  if (!rows.length) return toast('No hours in that period');
+  const name = period === 'all' ? 'hour-log-all.csv' : `hour-log-${from}-to-${to}.csv`;
+  shareOrDownload(new File([toCsv(rows, prefs.rate)], name, { type: 'text/csv' }));
+}
+
+function exportJson() {
+  const data = { app: 'hour-log', version: 1, exportedAt: new Date().toISOString(), entries };
+  shareOrDownload(new File([JSON.stringify(data, null, 2)], `hour-log-${todayKey}.json`, { type: 'application/json' }));
 }
 
 const isValidEntry = (e) =>
@@ -238,6 +436,7 @@ $('entries').addEventListener('click', (ev) => {
   const b = ev.target.closest('.del');
   if (b) removeEntry(b.dataset.id);
 });
+$('export-csv').addEventListener('click', exportCsv);
 $('export').addEventListener('click', exportJson);
 $('import').addEventListener('change', (ev) => {
   const file = ev.target.files[0];
@@ -327,6 +526,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 entries = await store.list();
+renderPrefs();
 render();
 scrollHeatmapToEnd();
 renderAccount();

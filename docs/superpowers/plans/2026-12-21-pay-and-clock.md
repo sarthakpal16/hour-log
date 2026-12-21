@@ -1,6 +1,6 @@
 # Clock in/out, pay and CSV — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Add clock in/out, hourly rate with earnings, a week-start setting and CSV export to Hour Log.
 
@@ -48,11 +48,11 @@ in the stats and a CSV button. Entries and sync (`store.js`) are untouched.
   - `money(amount: number, currency: string) -> string` via `Intl.NumberFormat` currency style.
   - `keyOf(d: Date) -> string` (moved here from app.js; app.js imports it).
 
-- [ ] **Step 1: Write failing tests** for: same-day shift → one piece of 4.5h; 22:00–06:00 → two pieces 2h + 6h on consecutive dates; a 30-second shift → `[]`; shift ending exactly at midnight → one piece; weekStart Monday on a Sunday → previous Monday; `last-month` in January → December of the prior year; CSV with a note `a, "b"` and `=1+1` and rate 15 → expected exact string.
-- [ ] **Step 2:** `node --test tests/*.test.mjs` → FAIL (module missing).
-- [ ] **Step 3:** Implement `pay.js`. Split by walking local midnights with `new Date(y, m, d + 1)`; hours = elapsed ms / 3.6e6 so DST is honest.
-- [ ] **Step 4:** `node --test tests/*.test.mjs` → all pass. Run once more with `TZ=America/New_York` across the 2026-11-01 DST change: a 00:00–06:00 shift gives 7h.
-- [ ] **Step 5: Commit.**
+- [x] **Step 1: Write failing tests** for: same-day shift → one piece of 4.5h; 22:00–06:00 → two pieces 2h + 6h on consecutive dates; a 30-second shift → `[]`; shift ending exactly at midnight → one piece; weekStart Monday on a Sunday → previous Monday; `last-month` in January → December of the prior year; CSV with a note `a, "b"` and `=1+1` and rate 15 → expected exact string.
+- [x] **Step 2:** `node --test tests/*.test.mjs` → FAIL (module missing).
+- [x] **Step 3:** Implement `pay.js`. Split by walking local midnights with `new Date(y, m, d + 1)`; hours = elapsed ms / 3.6e6 so DST is honest.
+- [x] **Step 4:** `node --test tests/*.test.mjs` → all pass. Run once more with `TZ=America/New_York` across the 2026-11-01 DST change: a 00:00–06:00 shift gives 7h.
+- [x] **Step 5: Commit.**
 
 ### Task 2: Settings, earnings and week start
 
@@ -63,10 +63,10 @@ in the stats and a CSV button. Entries and sync (`store.js`) are untouched.
 **Interfaces:**
 - Consumes: `weekStartKey`, `money`, `keyOf` from Task 1.
 
-- [ ] **Step 1:** Settings save on `change`, then `render()`.
-- [ ] **Step 2:** "This week" uses `weekStartKey(now, prefs.weekStart)`. Tiles gain a `.stat-money` line under the value when rate > 0; `#day-sub` becomes `"6.5h logged · $97.50"`.
-- [ ] **Step 3:** Check in the browser: rate 20 plus 2h today → Today shows `$40.00`; rate 0 → no money lines.
-- [ ] **Step 4: Commit.**
+- [x] **Step 1:** Settings save on `change`, then `render()`.
+- [x] **Step 2:** "This week" uses `weekStartKey(now, prefs.weekStart)`. Tiles gain a `.stat-money` line under the value when rate > 0; `#day-sub` becomes `"6.5h logged · $97.50"`.
+- [x] **Step 3:** Check in the browser: rate 20 plus 2h today → Today shows `$40.00`; rate 0 → no money lines.
+- [x] **Step 4: Commit.**
 
 ### Task 3: Shift card (clock in/out)
 
@@ -75,17 +75,17 @@ in the stats and a CSV button. Entries and sync (`store.js`) are untouched.
 **Interfaces:**
 - Consumes: `splitShift` (Task 1), `loadClock`/`saveClock` (Task 2), `store.add`.
 
-- [ ] **Step 1:** Idle: `#clock-in` primary button, full width. Running: `#timer` (`h:mm:ss`, updated every second while visible), `#shift-start` `<input type="time">` for today's start (edits that land in the future are refused with a toast), `#clock-out` and `#clock-cancel`.
-- [ ] **Step 2:** Clock out: if over 16h, show `#long-shift` with a `datetime-local` `#shift-end`, plus "Save" and "Save anyway". Otherwise save `splitShift(start, now)` via `store.add`, one id each, clear the clock, toast `"Saved 4.5h"` with Undo that removes those ids.
-- [ ] **Step 3:** Check in the browser with a clock seeded 3h ago: timer reads `3:00:0x`, clock out adds a 3h entry with a time-range note; reload mid-shift keeps the timer.
-- [ ] **Step 4: Commit.**
+- [x] **Step 1:** Idle: `#clock-in` primary button, full width. Running: `#timer` (`h:mm:ss`, updated every second while visible), `#shift-start` `<input type="time">` for today's start (edits that land in the future are refused with a toast), `#clock-out` and `#clock-cancel`.
+- [x] **Step 2:** Clock out: if over 16h, show `#long-shift` with a `datetime-local` `#shift-end`, plus "Save" and "Save anyway". Otherwise save `splitShift(start, now)` via `store.add`, one id each, clear the clock, toast `"Saved 4.5h"` with Undo that removes those ids.
+- [x] **Step 3:** Check in the browser with a clock seeded 3h ago: timer reads `3:00:0x`, clock out adds a 3h entry with a time-range note; reload mid-shift keeps the timer.
+- [x] **Step 4: Commit.**
 
 ### Task 4: CSV export, service worker, README
 
 **Files:** Modify `index.html` (in Backup: `#csv-period` select + `#export-csv`), `app.js`, `sw.js`, `README.md`
 
-- [ ] **Step 1:** Build a `File` from `toCsv(filtered, prefs.rate)` named `hour-log-<from>-to-<to>.csv` (`hour-log-all.csv` for all time). Use `navigator.share({ files })` when `navigator.canShare?.({ files })`; otherwise the same `<a download>` path as JSON. A share the user cancels (AbortError) is silent.
-- [ ] **Step 2:** `sw.js`: cache `hour-log-v4`, add `pay.js` and `prefs.js` to `SHELL`.
-- [ ] **Step 3:** README: describe the new features and that rate, settings and a running shift stay on the device.
-- [ ] **Step 4:** Playwright smoke test at 390×844: no console errors, clock in → out works, CSV download contains the header.
-- [ ] **Step 5: Commit.**
+- [x] **Step 1:** Build a `File` from `toCsv(filtered, prefs.rate)` named `hour-log-<from>-to-<to>.csv` (`hour-log-all.csv` for all time). Use `navigator.share({ files })` when `navigator.canShare?.({ files })`; otherwise the same `<a download>` path as JSON. A share the user cancels (AbortError) is silent.
+- [x] **Step 2:** `sw.js`: cache `hour-log-v4`, add `pay.js` and `prefs.js` to `SHELL`.
+- [x] **Step 3:** README: describe the new features and that rate, settings and a running shift stay on the device.
+- [x] **Step 4:** Playwright smoke test at 390×844: no console errors, clock in → out works, CSV download contains the header.
+- [x] **Step 5: Commit.**

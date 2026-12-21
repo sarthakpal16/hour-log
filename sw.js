@@ -1,7 +1,7 @@
 // Network first so updates show up right away; fall back to the cache offline.
 // The Supabase client library (from jsdelivr) is cached too so sync code loads offline;
 // Supabase API calls themselves are never cached.
-const CACHE = 'hour-log-v3';
+const CACHE = 'hour-log-v4';
 const CDN = 'cdn.jsdelivr.net';
 const SHELL = [
   './',
@@ -10,6 +10,10 @@ const SHELL = [
   'app.js',
   'store.js',
   'config.js',
+  'pay.js',
+  'prefs.js',
+  'fonts/big-shoulders.woff2',
+  'fonts/instrument-sans.woff2',
   'manifest.webmanifest',
   'icons/icon-180.png',
   'icons/icon-192.png',

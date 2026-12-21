@@ -4,34 +4,68 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Hour Log</title>
-  <meta name="description" content="Log hours and see them on a GitHub-style calendar.">
-  <meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Clock in and out of part-time shifts, see hours and pay, and export timesheets.">
+  <meta name="theme-color" id="theme-color" content="#2338d9">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Hour Log">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <main class="app">
-    <header class="top">
-      <h1>Hour Log</h1>
-      <p id="year-total" class="muted"></p>
-    </header>
+  <header class="band" id="band" data-state="idle">
+    <div class="band-in">
+      <div class="band-top">
+        <h1>Hour Log</h1>
+        <p id="today-date"></p>
+      </div>
 
-    <section class="stats" aria-label="Summary">
-      <div class="stat"><span class="stat-value" id="stat-today">0h</span><span class="stat-label">Today</span></div>
-      <div class="stat"><span class="stat-value" id="stat-week">0h</span><span class="stat-label">This week</span></div>
-      <div class="stat"><span class="stat-value" id="stat-month">0h</span><span class="stat-label">This month</span></div>
-      <div class="stat"><span class="stat-value" id="stat-streak">0</span><span class="stat-label">Day streak</span></div>
-    </section>
+      <div class="clock" aria-live="off">
+        <p class="clock-label" id="clock-label">Today</p>
+        <p class="face" id="clock-face">0h</p>
+        <p class="clock-sub" id="clock-sub"></p>
+      </div>
 
-    <section class="card" aria-label="Calendar">
+      <div class="actions" id="idle-actions">
+        <button type="button" class="punch" id="clock-in">Clock in</button>
+      </div>
+
+      <div class="actions" id="run-actions" hidden>
+        <button type="button" class="punch" id="clock-out">Clock out</button>
+        <div class="run-row">
+          <label class="started">Started at <input id="shift-start" type="time" aria-label="Shift start time"></label>
+          <button type="button" class="ghost" id="clock-cancel">Discard shift</button>
+        </div>
+      </div>
+
+      <div class="actions long" id="long-shift" hidden>
+        <p id="long-text"></p>
+        <label class="started">Stopped at <input id="shift-end" type="datetime-local" aria-label="Shift end time"></label>
+        <div class="run-row">
+          <button type="button" class="punch small" id="save-end">Save shift</button>
+          <button type="button" class="ghost" id="save-anyway"></button>
+        </div>
+      </div>
+
+      <dl class="tally">
+        <div><dt>This week</dt><dd id="stat-week">0h</dd><dd class="pay" id="pay-week"></dd></div>
+        <div><dt>This month</dt><dd id="stat-month">0h</dd><dd class="pay" id="pay-month"></dd></div>
+        <div><dt>Day streak</dt><dd id="stat-streak">0</dd></div>
+      </dl>
+    </div>
+  </header>
+
+  <main class="sheet">
+    <section aria-label="Calendar">
+      <div class="head">
+        <h2>Last 12 months</h2>
+        <p id="year-total" class="muted"></p>
+      </div>
       <div class="heatmap-scroll" id="heatmap-scroll">
         <div class="heatmap" id="heatmap"></div>
       </div>
@@ -40,28 +74,53 @@
       </div>
     </section>
 
-    <section class="card day" aria-label="Selected day">
-      <div class="day-head">
+    <section class="day" aria-label="Selected day">
+      <div class="head">
         <div>
           <h2 id="day-title">Today</h2>
           <p id="day-sub" class="muted"></p>
         </div>
-        <button id="go-today" type="button" hidden>Back to today</button>
+        <button id="go-today" type="button" class="chip" hidden>Back to today</button>
       </div>
+      <ul id="entries" class="entries"></ul>
+      <p class="muted add-label">Add hours by hand</p>
       <div class="quick">
         <button type="button" data-add="0.5">+30m</button>
         <button type="button" data-add="1">+1h</button>
         <button type="button" data-add="2">+2h</button>
+        <button type="button" data-add="4">+4h</button>
       </div>
       <form id="add-form" class="add">
         <input id="hours" type="number" inputmode="decimal" step="any" min="0.01" max="24" placeholder="Hours" aria-label="Hours">
         <input id="note" type="text" maxlength="140" placeholder="Note (optional)" aria-label="Note">
         <button type="submit" class="primary">Add</button>
       </form>
-      <ul id="entries" class="entries"></ul>
     </section>
 
-    <details class="card account" id="account">
+    <details class="panel" id="settings">
+      <summary>Pay and settings <span id="rate-pill" class="pill"></span></summary>
+      <div class="fields">
+        <label>Hourly rate
+          <input id="rate" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00">
+        </label>
+        <label>Currency
+          <select id="currency">
+            <option>USD</option><option>CAD</option><option>EUR</option><option>GBP</option><option>INR</option>
+            <option>AUD</option><option>NZD</option><option>SGD</option><option>JPY</option>
+          </select>
+        </label>
+        <label>Week starts on
+          <select id="week-start">
+            <option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option>
+            <option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option>
+            <option value="6">Saturday</option>
+          </select>
+        </label>
+      </div>
+      <p class="muted">Earnings use this rate for every entry, past ones included. These settings stay on this device.</p>
+    </details>
+
+    <details class="panel" id="account">
       <summary>Sync <span id="sync-status" class="pill"></span></summary>
       <div id="not-configured">
         <p class="muted">Sync isn’t set up. Add your Supabase URL and key to config.js to turn it on.</p>
@@ -90,12 +149,22 @@
       </div>
     </details>
 
-    <details class="card data">
-      <summary>Backup</summary>
-      <p class="muted">Export a copy of your hours now and then, or move them between devices by hand.</p>
+    <details class="panel">
+      <summary>Timesheet and backup</summary>
+      <p class="muted">Send a timesheet as a spreadsheet file (CSV), or keep a full backup you can import later.</p>
       <div class="row">
-        <button id="export" type="button">Export JSON</button>
-        <label class="button">Import JSON<input id="import" type="file" accept="application/json,.json" hidden></label>
+        <select id="csv-period" aria-label="Timesheet period">
+          <option value="this-week">This week</option>
+          <option value="last-week">Last week</option>
+          <option value="this-month">This month</option>
+          <option value="last-month">Last month</option>
+          <option value="all">All time</option>
+        </select>
+        <button id="export-csv" type="button" class="primary">Export timesheet</button>
+      </div>
+      <div class="row">
+        <button id="export" type="button">Export backup</button>
+        <label class="button">Import backup<input id="import" type="file" accept="application/json,.json" hidden></label>
       </div>
     </details>
   </main>

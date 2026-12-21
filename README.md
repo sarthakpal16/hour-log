@@ -1,7 +1,22 @@
 # Hour Log
 
-Log hours and see them on a GitHub-style calendar. A plain HTML/JS web app with no build step:
-add it to your iPhone's Home Screen and it behaves like an app. Sync runs through Supabase.
+Track part-time hours. Clock in and out of shifts, see what they pay, send a timesheet, and see the
+year on a GitHub-style calendar. A plain HTML/JS web app with no build step: add it to your iPhone's
+Home Screen and it behaves like an app. Sync runs through Supabase.
+
+## Features
+
+- **Clock in / clock out** with a live timer. The top of the app turns red while you're on the clock.
+  You can fix the start time if you forgot to clock in. An overnight shift is saved as one entry per day,
+  and a shift over 16 hours asks when you really stopped.
+- **Hourly rate** (in Pay and settings): earnings show for today, the week, the month, each entry and the year.
+  One rate applies to every entry, past ones included.
+- **Week start** day, so "This week" matches your pay week.
+- **Timesheet export** as CSV for this week, last week, this month, last month or all time.
+  On iPhone it opens the share sheet, so you can send it by Mail or Messages, or save it to Files.
+- Hours can still be added by hand for any day on the calendar.
+
+Entries sync. The rate, settings and a running shift stay on the device they were set on.
 
 ## Run locally
 
@@ -9,14 +24,17 @@ add it to your iPhone's Home Screen and it behaves like an app. Sync runs throug
 python3 -m http.server 4317
 ```
 
-Then open http://localhost:4317.
+Then open http://localhost:4317. Run the tests with `npm test` (Node 22+, no install needed).
 
 ## Files
 
 | File | What it does |
 |---|---|
 | `index.html`, `styles.css` | Page and styling |
-| `app.js` | Calendar, stats, logging, sign-in UI |
+| `app.js` | Clock, calendar, stats, logging, settings, export, sign-in UI |
+| `pay.js` | Shift splitting, week start, CSV and money helpers (tested) |
+| `prefs.js` | Rate, currency, week start and the running shift, on this device |
+| `fonts/` | Big Shoulders Display and Instrument Sans (SIL Open Font License) |
 | `store.js` | Local storage, offline outbox, Supabase sync |
 | `config.js` | Your Supabase URL and anon key (empty = local-only) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
