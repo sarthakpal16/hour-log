@@ -49,9 +49,9 @@ in the stats and a CSV button. Entries and sync (`store.js`) are untouched.
   - `keyOf(d: Date) -> string` (moved here from app.js; app.js imports it).
 
 - [ ] **Step 1: Write failing tests** for: same-day shift → one piece of 4.5h; 22:00–06:00 → two pieces 2h + 6h on consecutive dates; a 30-second shift → `[]`; shift ending exactly at midnight → one piece; weekStart Monday on a Sunday → previous Monday; `last-month` in January → December of the prior year; CSV with a note `a, "b"` and `=1+1` and rate 15 → expected exact string.
-- [ ] **Step 2:** `node --test tests/` → FAIL (module missing).
+- [ ] **Step 2:** `node --test tests/*.test.mjs` → FAIL (module missing).
 - [ ] **Step 3:** Implement `pay.js`. Split by walking local midnights with `new Date(y, m, d + 1)`; hours = elapsed ms / 3.6e6 so DST is honest.
-- [ ] **Step 4:** `node --test tests/` → all pass. Run once more with `TZ=America/New_York` across the 2026-11-01 DST change: a 00:00–06:00 shift gives 7h.
+- [ ] **Step 4:** `node --test tests/*.test.mjs` → all pass. Run once more with `TZ=America/New_York` across the 2026-11-01 DST change: a 00:00–06:00 shift gives 7h.
 - [ ] **Step 5: Commit.**
 
 ### Task 2: Settings, earnings and week start
